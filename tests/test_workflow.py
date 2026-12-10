@@ -7,7 +7,7 @@ from core_score.analysis.core import score_groups
 from core_score.analysis.core import build_matrix
 from core_score.cli import parser
 from core_score.analysis.posebusters import aggregate
-from core_score.analysis.posebusters import run_posebusters
+from core_score.analysis.posebusters import make_buster, run_posebusters
 
 
 def test_core_known_score_and_diagonal_independence():
@@ -98,7 +98,7 @@ def test_posebusters_energy_threads_are_bounded_without_mutating_shared_config(t
     original = {"modules": [{"function": "energy_ratio", "parameters": {"num_threads": 0, "threshold": 7}}]}
     buster = Mock(config=original)
     with patch("posebusters.PoseBusters", return_value=buster):
-        run_posebusters([], tmp_path)
+        make_buster()
     assert original["modules"][0]["parameters"] == {"num_threads": 0, "threshold": 7}
     assert buster.config["modules"][0]["parameters"] == {"num_threads": 1, "threshold": 7}
 
