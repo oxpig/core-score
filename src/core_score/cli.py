@@ -34,7 +34,7 @@ def parser():
     p.add_argument("--ligand-chain", dest="ligand_chains", action="append",
                    help="Ligand chain for structure files; repeat for identical copies")
     p.add_argument("--workers", type=worker_count, default=1,
-                   help="Simultaneous OST comparisons (default: 1)")
+                   help="Simultaneous OST comparisons, PoseBusters checks and ensemble preparations (default: 1)")
     p.add_argument("--timeout", type=positive, default=None,
                    help="Optional seconds per OST comparison; no automatic timeout retries (default: no timeout)")
     p.add_argument("--no-radius-fallback", action="store_true",

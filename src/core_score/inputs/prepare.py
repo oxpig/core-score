@@ -2,6 +2,8 @@
 verified SDFs for OST and PoseBusters and a receptor for PoseBusters.
 Predicted coordinates are never changed apart from SDF serialization precision."""
 
+from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from pathlib import Path
 import numpy as np
 from core_score.outputs.files import diagnostic, pose_directory
@@ -11,19 +13,26 @@ from core_score.inputs.structures import (
 )
 
 
-def prepare_groups(groups, output, *, timeout=None):
+def prepare_groups(groups, output, *, timeout=None, workers=1):
+    """Prepare every ensemble, up to `workers` ensembles at a time. Poses of one ensemble stay
+    sequential because they share a ligand-graph cache, so the result does not depend on `workers`."""
+    job = partial(prepare_group, output=output, timeout=timeout)
+    if workers == 1 or len(groups) < 2:
+        return [job(group) for group in groups]
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(job, groups))
+
+
+def prepare_group(group, *, output, timeout=None):
     cache = {}
-    prepared = []
-    for group in groups:
-        poses = [prepare(pose, pose_directory(output, pose) / "pose.cif", cache, timeout) for pose in group["poses"]]
-        # A ligand graph that failed can borrow one from a peer prepared later in the same ensemble.
-        for i, pose in enumerate(poses):
-            if "prepared" in pose and any(copy["pb_error"] for copy in pose["prepared"]["copy_records"]):
-                retry = prepare(group["poses"][i], pose_directory(output, pose) / "pose.cif", cache, timeout)
-                if "prepared" in retry:
-                    poses[i] = retry
-        prepared.append(dict(group, poses=poses))
-    return prepared
+    poses = [prepare(pose, pose_directory(output, pose) / "pose.cif", cache, timeout) for pose in group["poses"]]
+    # A ligand graph that failed can borrow one from a peer prepared later in the same ensemble.
+    for i, pose in enumerate(poses):
+        if "prepared" in pose and any(copy["pb_error"] for copy in pose["prepared"]["copy_records"]):
+            retry = prepare(group["poses"][i], pose_directory(output, pose) / "pose.cif", cache, timeout)
+            if "prepared" in retry:
+                poses[i] = retry
+    return dict(group, poses=poses)
 
 
 def prepare(pose, destination, cache=None, timeout=None):

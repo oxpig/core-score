@@ -2,6 +2,7 @@
 choosing a top-ranked prediction. CORE uses every pose whatever its result. Unknown never
 counts as a pass."""
 
+from concurrent.futures import ProcessPoolExecutor
 from copy import deepcopy
 import inspect
 import logging
@@ -13,7 +14,10 @@ def energy_threads():
     return 1 if "num_threads" in inspect.signature(check_energy_ratio).parameters else None
 
 
-def run_posebusters(groups, output):
+_STATE = {}
+
+
+def make_buster():
     from posebusters import PoseBusters
 
     buster = PoseBusters(config="dock", max_workers=0)
@@ -21,8 +25,24 @@ def run_posebusters(groups, output):
     for module in buster.config["modules"]:
         if module.get("function") == "energy_ratio" and energy_threads() is not None:
             module.setdefault("parameters", {})["num_threads"] = 1
-    checks = dock_checks(buster)
-    records = [check_pose(buster, checks, pose) for group in groups for pose in group["poses"]]
+    return buster, dock_checks(buster)
+
+
+def check_one(pose):
+    """check_pose with a PoseBusters instance built once per process."""
+    if "buster" not in _STATE:
+        _STATE["buster"], _STATE["checks"] = make_buster()
+    return check_pose(_STATE["buster"], _STATE["checks"], pose)
+
+
+def run_posebusters(groups, output, workers=1):
+    """Dock checks for every pose, up to `workers` poses at a time; records keep pose order."""
+    poses = [pose for group in groups for pose in group["poses"]]
+    if workers == 1 or len(poses) < 2:
+        records = [check_one(pose) for pose in poses]
+    else:
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            records = list(pool.map(check_one, poses))
     write_json(output / "posebusters.json", records)
     return records
 

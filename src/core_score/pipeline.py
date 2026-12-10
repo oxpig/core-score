@@ -59,11 +59,11 @@ def execute(
 
     with transport.session():
         print("Preparing structures and ligand chemistry", flush=True)
-        prepared = prepare_groups(groups, details, timeout=timeout)
+        prepared = prepare_groups(groups, details, timeout=timeout, workers=workers)
         pb_records = None
         if not skip_posebusters:
             print("Running PoseBusters dock checks", flush=True)
-            pb_records = run_posebusters(prepared, details)
+            pb_records = run_posebusters(prepared, details, workers=workers)
         sites = prepare_site_groups(prepared, details, timeout=timeout)
         print(f"Comparing predictions with {workers} simultaneous OST worker(s)", flush=True)
         rows = compare_groups(sites, details, workers=workers, timeout=timeout, radius_fallback=radius_fallback)
